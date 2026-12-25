@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
-import curses
 import math
 import sys
+
+try:
+    import curses
+except ModuleNotFoundError:
+    curses = None
 
 from .core import WEAPONS, World, create_world
 
@@ -12,6 +16,15 @@ from .core import WEAPONS, World, create_world
 WIDTH = 64
 HEIGHT = 24
 FOV = math.pi / 3
+
+KEY_UP = getattr(curses, "KEY_UP", -1)
+KEY_DOWN = getattr(curses, "KEY_DOWN", -1)
+KEY_LEFT = getattr(curses, "KEY_LEFT", -1)
+KEY_RIGHT = getattr(curses, "KEY_RIGHT", -1)
+KEY_ENTER = getattr(curses, "KEY_ENTER", -1)
+A_BOLD = getattr(curses, "A_BOLD", 0)
+A_REVERSE = getattr(curses, "A_REVERSE", 0)
+CURSES_ERROR = getattr(curses, "error", Exception)
 
 
 def cast_ray(world: World, angle: float) -> tuple[float, str]:
@@ -66,8 +79,8 @@ def draw_enemies(screen, world: World) -> None:
             column = max(0, min(WIDTH - 1, column))
             row = max(2, min(HEIGHT - 3, HEIGHT // 2 - int(8 / max(distance, 1))))
             try:
-                screen.addstr(row, column, "D", curses.A_BOLD | curses.A_REVERSE)
-            except curses.error:
+                screen.addstr(row, column, "D", A_BOLD | A_REVERSE)
+            except CURSES_ERROR:
                 pass
 
 
@@ -83,11 +96,11 @@ def draw(screen, world: World) -> None:
             status += f"  Mission {world.mission + 1}/2"
         else:
             status += f"  Wave {world.wave}"
-        screen.addstr(0, 0, status, curses.A_BOLD)
+        screen.addstr(0, 0, status, A_BOLD)
         screen.addstr(HEIGHT - 2, 0, world.subtitle[:screen.getmaxyx()[1] - 1])
         screen.addstr(HEIGHT - 1, 0, "WASD move  Q/E turn  1/2/3 weapon  F fire  R reload  Enter next  Esc quit")
         screen.refresh()
-    except curses.error:
+    except CURSES_ERROR:
         pass
 
 
@@ -100,19 +113,19 @@ def run(screen, world: World) -> None:
         if key in (27, ord("x")):
             return
         if world.status in {"won", "completed"}:
-            if key in (10, 13, curses.KEY_ENTER):
+            if key in (10, 13, KEY_ENTER):
                 if world.mode == "campaign":
                     world.advance_mission()
                 else:
                     world.spawn_wave()
             continue
-        if key in (ord("w"), curses.KEY_UP):
+        if key in (ord("w"), KEY_UP):
             world.move_player(forward=0.25)
-        elif key in (ord("s"), curses.KEY_DOWN):
+        elif key in (ord("s"), KEY_DOWN):
             world.move_player(forward=-0.25)
-        elif key in (ord("a"), curses.KEY_LEFT):
+        elif key in (ord("a"), KEY_LEFT):
             world.move_player(strafe=-0.25)
-        elif key in (ord("d"), curses.KEY_RIGHT):
+        elif key in (ord("d"), KEY_RIGHT):
             world.move_player(strafe=0.25)
         elif key in (ord("q"),):
             world.turn(-0.12)
@@ -133,8 +146,100 @@ def run(screen, world: World) -> None:
             if world.player.health == 0:
                 world.status = "lost"
                 world.subtitle = "Mission failed. Press Enter to retry."
-        elif key in (10, 13, curses.KEY_ENTER) and world.status == "lost":
+        elif key in (10, 13, KEY_ENTER) and world.status == "lost":
             world = create_world(world.mode, world.mission)
+
+
+def read_windows_key() -> str:
+    """Read one Windows console key and normalize extended arrow keys."""
+    import msvcrt
+
+    key = msvcrt.getch()
+    if key in (b"\x00", b"\xe0"):
+        key = msvcrt.getch()
+        return {b"H": "up", b"P": "down", b"K": "left", b"M": "right"}.get(key, "")
+    if key == b"\x1b":
+        return "escape"
+    if key in (b"\r", b"\n"):
+        return "enter"
+    return key.decode("ascii", errors="ignore")
+
+
+def apply_windows_key(world: World, key: str) -> bool:
+    """Apply one normalized key and return whether the game should quit."""
+    if key in {"escape", "x"}:
+        return True
+    if world.status in {"won", "completed"}:
+        if key == "enter":
+            if world.mode == "campaign":
+                world.advance_mission()
+            else:
+                world.spawn_wave()
+        return False
+    movements = {
+        "w": (0.25, 0.0),
+        "up": (0.25, 0.0),
+        "s": (-0.25, 0.0),
+        "down": (-0.25, 0.0),
+        "a": (0.0, -0.25),
+        "left": (0.0, -0.25),
+        "d": (0.0, 0.25),
+        "right": (0.0, 0.25),
+    }
+    if key in movements:
+        forward, strafe = movements[key]
+        world.move_player(forward=forward, strafe=strafe)
+    elif key == "q":
+        world.turn(-0.12)
+    elif key == "e":
+        world.turn(0.12)
+    elif key in {"1", "2", "3"}:
+        world.player.weapon = {"1": "pistol", "2": "rifle", "3": "shotgun"}[key]
+        world.subtitle = f"Equipped {world.player.weapon}."
+    elif key in {"f", " "}:
+        world.fire()
+    elif key == "r":
+        world.reload()
+    elif key == "n" and world.mode == "sandbox":
+        world.spawn_wave()
+    elif key == "h":
+        world.player.health = max(0, world.player.health - 10)
+        if world.player.health == 0:
+            world.status = "lost"
+            world.subtitle = "Mission failed. Press Enter to retry."
+    elif key == "enter" and world.status == "lost":
+        fresh_world = create_world(world.mode, world.mission)
+        world.player = fresh_world.player
+        world.enemies = fresh_world.enemies
+        world.status = "playing"
+    return False
+
+
+def run_windows(world: World) -> None:
+    """Run the game in Windows Command Prompt or PowerShell without curses."""
+    while True:
+        print("\033[2J\033[H", end="")
+        lines = render_frame(world)
+        status = (
+            f" HP {world.player.health:3d}  {world.player.weapon:7s} "
+            f"{world.player.magazines[world.player.weapon]:2d}/"
+            f"{world.player.reserves[world.player.weapon]:3d}  Score {world.score:4d}"
+        )
+        if world.mode == "campaign":
+            status += f"  Mission {world.mission + 1}/2"
+        else:
+            status += f"  Wave {world.wave}"
+        print("\033[H" + status + "\n" + "\n".join(lines))
+        for enemy in world.enemies:
+            distance = math.hypot(enemy.x - world.player.x, enemy.y - world.player.y)
+            angle = math.atan2(enemy.y - world.player.y, enemy.x - world.player.x)
+            difference = abs((angle - world.player.angle + math.pi) % (2 * math.pi) - math.pi)
+            if distance <= 15 and difference < FOV / 2:
+                print(f"Enemy at distance {distance:.1f}: D")
+        print(world.subtitle)
+        print("WASD/arrows move  Q/E turn  1/2/3 weapon  F fire  R reload  N wave  H hit  Enter next  Esc/x quit")
+        if apply_windows_key(world, read_windows_key()):
+            return
 
 
 def playtest(world: World) -> None:
@@ -172,9 +277,17 @@ def main() -> int:
     if "--playtest" in sys.argv:
         playtest(world)
         return 0
+    if curses is None:
+        try:
+            run_windows(world)
+        except ModuleNotFoundError as error:
+            print(f"Interactive terminal unavailable: {error}")
+            print("Use --playtest in a headless environment, or run in a normal terminal.")
+            return 1
+        return 0
     try:
         curses.wrapper(run, world)
-    except curses.error as error:
+    except CURSES_ERROR as error:
         print(f"Interactive terminal unavailable: {error}")
         print("Use --playtest in a headless environment, or run in a normal terminal.")
         return 1
