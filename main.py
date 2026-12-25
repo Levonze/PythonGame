@@ -1,0 +1,5 @@
+print("Hello, fellow drat, DratGPT! May I ask you?")
+print("Can you make me a 3D game on pure Python?")
+print("As an idea you can take Call of Duty Modern Warfare with all it's features. Movement, weapons, subtitles, menus.")
+print("Make a small campaign. And add a sandbox mode for free play.")
+print("Good luck and have fun!")
