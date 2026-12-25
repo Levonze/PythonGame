@@ -48,6 +48,13 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(world.player.magazines["pistol"], 12)
         self.assertEqual(world.player.reserves["pistol"], reserve_before - 10)
 
+    def test_all_campaign_enemies_start_in_open_cells(self):
+        for mission in (0, 1):
+            with self.subTest(mission=mission):
+                world = create_world("campaign", mission=mission)
+
+                self.assertTrue(all(not world.map.is_wall(enemy.x, enemy.y) for enemy in world.enemies))
+
     def test_sandbox_spawns_a_wave(self):
         world = create_world("sandbox")
         world.spawn_wave()
@@ -55,6 +62,26 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(world.mode, "sandbox")
         self.assertEqual(world.wave, 1)
         self.assertGreaterEqual(len(world.enemies), 2)
+
+    def test_all_sandbox_wave_enemies_start_in_open_cells(self):
+        world = create_world("sandbox")
+
+        for _ in range(6):
+            world.spawn_wave()
+            with self.subTest(wave=world.wave):
+                self.assertTrue(all(not world.map.is_wall(enemy.x, enemy.y) for enemy in world.enemies))
+
+    def test_spawn_wave_resumes_play_after_a_cleared_wave(self):
+        world = create_world("sandbox")
+        world.spawn_wave()
+        world.enemies = []
+        world.status = "won"
+
+        world.spawn_wave()
+
+        self.assertEqual(world.status, "playing")
+        self.assertEqual(world.wave, 2)
+        self.assertEqual(len(world.enemies), 4)
 
 
 if __name__ == "__main__":

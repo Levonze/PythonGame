@@ -86,7 +86,7 @@ class World:
 
     def _setup_campaign(self) -> None:
         if self.mission == 0:
-            self.enemies = [Enemy(10.5, 2.5), Enemy(14.5, 5.5)]
+            self.enemies = [Enemy(10.5, 2.5), Enemy(17.5, 5.5)]
             self.subtitle = "Command: Clear the compound. Watch your ammo."
         elif self.mission == 1:
             self.enemies = [Enemy(16.5, 2.5), Enemy(16.5, 5.5), Enemy(10.5, 5.5)]
@@ -172,8 +172,9 @@ class World:
     def spawn_wave(self) -> None:
         self.wave += 1
         count = min(2 + self.wave, 6)
-        positions = [(16.5, 2.5), (16.5, 5.5), (10.5, 5.5), (14.5, 2.5), (12.5, 5.5), (16.5, 3.5)]
+        positions = [(16.5, 2.5), (16.5, 5.5), (10.5, 5.5), (17.5, 2.5), (12.5, 5.5), (16.5, 3.5)]
         self.enemies = [Enemy(x, y, health=50 + self.wave * 10) for x, y in positions[:count]]
+        self.status = "playing"
         self.subtitle = f"Sandbox wave {self.wave}: {count} hostiles."
 
     def advance_mission(self) -> bool:
