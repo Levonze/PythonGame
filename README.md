@@ -13,6 +13,8 @@ python -m game.terminal sandbox
 
 Run it in a normal terminal (not inside an IDE output pane). Press **Esc** or **x** to quit.
 
+On Windows, the game automatically uses the standard-library `msvcrt` keyboard input when `curses` is unavailable. Run the same commands in Windows Terminal, Command Prompt, or PowerShell; no extra packages are needed.
+
 For a headless rules playtest (no interactive terminal required):
 
 ```bash
